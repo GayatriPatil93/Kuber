@@ -15,6 +15,9 @@ import org.springframework.data.domain.*;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -43,10 +46,19 @@ public class LeaveRequestService {
 
     public ResponseEntity<String> addRequest(LeaveRequest leaveRequest) {
 
-        Employees emp = employeesRepository.findById(leaveRequest.getEmployees().getId()).orElseThrow(() -> new RuntimeException("Employee not found."));
+        if (leaveRequest.getEmployees() == null || leaveRequest.getEmployees().getId() == null
+                || leaveRequest.getLeaveTypes() == null || leaveRequest.getLeaveTypes().getId() == null) {
+            throw new IllegalArgumentException("Employee and leave type are required.");
+        }
+        if (leaveRequest.getLeaveFrom() == null || leaveRequest.getLeaveTo() == null
+                || leaveRequest.getLeaveTo().isBefore(leaveRequest.getLeaveFrom())) {
+            throw new IllegalArgumentException("A valid leave date range is required.");
+        }
+        Employees emp = employeesRepository.findById(leaveRequest.getEmployees().getId()).orElseThrow(() -> new ConstraintException("Employee not found."));
+        requireEmployeeAccess(emp);
         // check if already leave request for same from and todate
         // if found then not allowed to create leave request
-        LeaveTypes type = leaveTypesRepository.findById(leaveRequest.getLeaveTypes().getId()).orElseThrow(() -> new RuntimeException("Type not found."));
+        LeaveTypes type = leaveTypesRepository.findById(leaveRequest.getLeaveTypes().getId()).orElseThrow(() -> new ConstraintException("Leave type not found."));
 
         boolean exists = leaveRequestRepository.existsByEmployeesAndLeaveFromAndLeaveTo(emp, leaveRequest.getLeaveFrom(), leaveRequest.getLeaveTo());
         if (exists) {
@@ -55,6 +67,9 @@ public class LeaveRequestService {
 
         leaveRequest.setEmployees(emp);
         leaveRequest.setLeaveTypes(type);
+        leaveRequest.setNoOfDays(Math.toIntExact(ChronoUnit.DAYS.between(leaveRequest.getLeaveFrom(), leaveRequest.getLeaveTo()) + 1));
+        leaveRequest.setRequestedOn(LocalDate.now());
+        leaveRequest.setStatus(LeaveStatus.PENDING);
 
 
         leaveRequestRepository.save(leaveRequest);
@@ -88,8 +103,7 @@ public class LeaveRequestService {
         dto.setReason(request.getReason());
         dto.setNote(request.getNote());
         dto.setApprovalDate(request.getApprovalDate());
-        Long days = ChronoUnit.DAYS.between(request.getLeaveFrom(), request.getLeaveTo());
-        dto.setNoOfDays(Math.toIntExact(days));
+        dto.setNoOfDays(request.getNoOfDays());
         return dto;
     }
 
@@ -115,17 +129,31 @@ public class LeaveRequestService {
     public Optional<ResponseEntity<String>> editRequest(Long id, LeaveRequest updatedLeaveRequest) {
         return leaveRequestRepository.findById(id)
                 .map(leaveRequest -> {
-                    leaveRequest.setEmployees(updatedLeaveRequest.getEmployees());
+                    requireEmployeeAccess(leaveRequest.getEmployees());
+                    if (isEmployee()) {
+                        if (leaveRequest.getStatus() != LeaveStatus.PENDING) {
+                            throw new IllegalArgumentException("Only pending leave requests can be edited.");
+                        }
+                        if (updatedLeaveRequest.getEmployees() != null
+                                && !leaveRequest.getEmployees().getId().equals(updatedLeaveRequest.getEmployees().getId())) {
+                            throw new IllegalArgumentException("Employees cannot transfer a leave request to another employee.");
+                        }
+                    }
+                    if (updatedLeaveRequest.getEmployees() != null) {
+                        leaveRequest.setEmployees(updatedLeaveRequest.getEmployees());
+                    }
                     leaveRequest.setLeaveFrom(updatedLeaveRequest.getLeaveFrom());
                     leaveRequest.setLeaveTo(updatedLeaveRequest.getLeaveTo());
                     leaveRequest.setLeaveTypes(updatedLeaveRequest.getLeaveTypes());
                     leaveRequest.setNoOfDays(updatedLeaveRequest.getNoOfDays());
                     leaveRequest.setRequestedOn(updatedLeaveRequest.getRequestedOn());
                     leaveRequest.setNote(updatedLeaveRequest.getNote());
-                    leaveRequest.setApprovalDate(updatedLeaveRequest.getApprovalDate());
+                    if (!isEmployee()) {
+                        leaveRequest.setApprovalDate(updatedLeaveRequest.getApprovalDate());
+                        leaveRequest.setStatus(updatedLeaveRequest.getStatus());
+                    }
                     leaveRequest.setDurationType(updatedLeaveRequest.getDurationType());
                     leaveRequest.setReason(updatedLeaveRequest.getReason());
-                    leaveRequest.setStatus(updatedLeaveRequest.getStatus());
                     leaveRequestRepository.save(leaveRequest);
                     return ResponseEntity.ok("Request Updated.");
                 });
@@ -134,6 +162,10 @@ public class LeaveRequestService {
     public ResponseEntity<String> delete(Long id) {
         return leaveRequestRepository.findById(id)
                 .map(leaveRequest -> {
+                    requireEmployeeAccess(leaveRequest.getEmployees());
+                    if (isEmployee() && leaveRequest.getStatus() != LeaveStatus.PENDING) {
+                        throw new IllegalArgumentException("Only pending leave requests can be deleted.");
+                    }
                     leaveRequestRepository.delete(leaveRequest);
                     return ResponseEntity.ok("Request Deleted...");
                 }).orElse(ResponseEntity.notFound().build());
@@ -163,8 +195,8 @@ public class LeaveRequestService {
             predicate = cb.or(predicate,
                     cb.like(root.get("leaveFrom").as(String.class), "%" + value + "%"),
                     cb.like(root.get("leaveTo").as(String.class), "%" + value + "%"),
-                    cb.like(root.get("leaveRequestedOn").as(String.class), "%" + value + "%"),
-                    cb.like(root.get("leaveApprovalDate").as(String.class), "%" + value + "%")
+                    cb.like(root.get("requestedOn").as(String.class), "%" + value + "%"),
+                    cb.like(root.get("approvalDate").as(String.class), "%" + value + "%")
             );
 
             return predicate;
@@ -173,6 +205,9 @@ public class LeaveRequestService {
 
 
     public ResponseEntity<String> approveOrRejectLeave(LeaveReqStatusDTO dto) {
+        if (dto.getLeaveRequestId() == null || dto.getStatus() == null) {
+            throw new IllegalArgumentException("Leave request ID and status are required.");
+        }
         LeaveRequest request = leaveRequestRepository.findById(dto.getLeaveRequestId()).orElseThrow(()->
                 new ConstraintException("Leave Request Not Found"));
 
@@ -195,19 +230,45 @@ public class LeaveRequestService {
         Employees employees = request.getEmployees();
         LeaveTypes leaveTypes = request.getLeaveTypes();
         LeaveBalance leaveBalance = leaveBalanceRepository.findByEmployeesAndLeaveTypes(employees, leaveTypes);
+        if (leaveBalance == null) {
+            throw new ConstraintException("Leave balance not found for this employee and leave type.");
+        }
+
+        long requestedDays = request.getNoOfDays() == null ? 0L : request.getNoOfDays();
 
         if (dto.getStatus().equals(LeaveStatus.APPROVED)) {
-            leaveBalance.setAcceptedLeave(leaveBalance.getAcceptedLeave() + 1);
-            leaveBalance.setUsedLeave(leaveBalance.getAcceptedLeave());
-            leaveBalance.setCurrentBalance(leaveBalance.getCurrentBalance() - leaveBalance.getUsedLeave());
-            leaveBalance.setTotalBalance(leaveBalance.getTotalBalance() - leaveBalance.getUsedLeave());
+            long currentBalance = leaveBalance.getCurrentBalance() == null ? 0L : leaveBalance.getCurrentBalance();
+            if (requestedDays <= 0 || currentBalance < requestedDays) {
+                throw new ConstraintException("Insufficient leave balance for this request.");
+            }
+            leaveBalance.setAcceptedLeave((leaveBalance.getAcceptedLeave() == null ? 0L : leaveBalance.getAcceptedLeave()) + requestedDays);
+            leaveBalance.setUsedLeave((leaveBalance.getUsedLeave() == null ? 0L : leaveBalance.getUsedLeave()) + requestedDays);
+            leaveBalance.setCurrentBalance(currentBalance - requestedDays);
+            leaveBalance.setTotalBalance((leaveBalance.getTotalBalance() == null ? currentBalance : leaveBalance.getTotalBalance()) - requestedDays);
 
         } else if (dto.getStatus().equals(LeaveStatus.REJECTED)) {
-            leaveBalance.setRejectedLeave(leaveBalance.getRejectedLeave()+1);
+            leaveBalance.setRejectedLeave((leaveBalance.getRejectedLeave() == null ? 0L : leaveBalance.getRejectedLeave()) + requestedDays);
 
         }
         leaveBalanceRepository.save(leaveBalance);
         return ResponseEntity.ok("Leave " + dto.getStatus() + " Successfully..!");
 
+    }
+
+    private void requireEmployeeAccess(Employees employee) {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null || !authentication.isAuthenticated()) {
+            throw new IllegalArgumentException("Authentication is required.");
+        }
+        if (isEmployee() && !authentication.getName().equalsIgnoreCase(employee.getEmail())) {
+            throw new IllegalArgumentException("You can only manage your own leave requests.");
+        }
+    }
+
+    private boolean isEmployee() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        return authentication != null && authentication.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority)
+                .anyMatch("ROLE_EMPLOYEE"::equals);
     }
 }

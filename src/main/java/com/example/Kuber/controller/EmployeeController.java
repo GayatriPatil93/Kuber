@@ -3,6 +3,7 @@ package com.example.Kuber.controller;
 import com.example.Kuber.model.Employees;
 import com.example.Kuber.repository.EmployeesRepository;
 import com.example.Kuber.service.EmployeesService;
+import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
@@ -23,7 +24,7 @@ public class EmployeeController {
 
     //Add New Employee
     @PostMapping("/add")
-    public ResponseEntity<String> addNewEmployee(@RequestBody Employees employees) {
+    public ResponseEntity<String> addNewEmployee(@Valid @RequestBody Employees employees) {
         employeesService.addEmployee(employees);
         return ResponseEntity.ok("New Employee Added Successfully");
     }
@@ -46,7 +47,7 @@ public class EmployeeController {
 
     //Update Employee Details
     @PutMapping("/update/{id}")
-    public ResponseEntity<String> updateEmployee(@PathVariable Long id, @RequestBody Employees updatedEmployee) {
+    public ResponseEntity<String> updateEmployee(@PathVariable Long id, @Valid @RequestBody Employees updatedEmployee) {
     return employeesService.editEmp(id,updatedEmployee);
 
 

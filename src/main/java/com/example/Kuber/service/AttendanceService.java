@@ -3,6 +3,7 @@ package com.example.Kuber.service;
 import com.example.Kuber.dto.AttendanceListDto;
 import com.example.Kuber.dto.EmployeeAttendanceDto;
 import com.example.Kuber.dto.MonthlyAttendanceDto;
+import com.example.Kuber.exception.EmployeeNotFoundException;
 import com.example.Kuber.model.Attendance;
 import com.example.Kuber.model.Employees;
 import com.example.Kuber.model.Holiday;
@@ -45,8 +46,22 @@ public class AttendanceService {
     }
 
     public ResponseEntity<String> addEmpAttendance( Attendance attendance){
-         attendanceRepository.save(attendance);
-        return ResponseEntity.ok("Employee Attendance Marked Successfully");
+        if (attendance.getEmployee() == null || attendance.getEmployee().getId() == null) {
+            throw new IllegalArgumentException("An employee is required for attendance.");
+        }
+        if (attendance.getDate() == null) {
+            throw new IllegalArgumentException("Attendance date is required.");
+        }
+
+        Employees employee = employeesRepository.findById(attendance.getEmployee().getId())
+                .orElseThrow(() -> new EmployeeNotFoundException("Employee does not exist."));
+        if (attendanceRepository.existsByEmployeesIdAndDate(employee.getId(), attendance.getDate())) {
+            throw new IllegalArgumentException("Attendance already exists for this employee and date.");
+        }
+
+        attendance.setEmployees(employee);
+        attendanceRepository.save(attendance);
+        return ResponseEntity.status(201).body("Employee attendance marked successfully.");
 
     }
 
@@ -160,13 +175,13 @@ public class AttendanceService {
             if (value == null || value.trim().isEmpty()) {
                 return criteriaBuilder.conjunction();
             }
-            String lowervalue = "% "+ value.toLowerCase() +"%";
+            String lowerValue = "%" + value.toLowerCase() + "%";
             Predicate predicate = criteriaBuilder.disjunction();
 
             for( Field f : Attendance.class.getDeclaredFields()){
                 if( f.getType().equals(String.class)){
                     predicate = criteriaBuilder.or(predicate,
-                            criteriaBuilder.like(criteriaBuilder.lower(root.get(f.getName())),lowervalue));
+                            criteriaBuilder.like(criteriaBuilder.lower(root.get(f.getName())), lowerValue));
                 }
                 predicate = criteriaBuilder.or(predicate,
                         criteriaBuilder.like(root.get("date").as(String.class),"%"+ value + "%"));
@@ -174,14 +189,14 @@ public class AttendanceService {
                 Join<Object, Object> employeeJoin = root.join("employees", JoinType.LEFT);
                  predicate =criteriaBuilder.or(predicate,
                         criteriaBuilder.like(criteriaBuilder.lower(employeeJoin.get("firstName")), "%" + value.toLowerCase() + "%"),
-                        criteriaBuilder.like(criteriaBuilder.lower(employeeJoin.get("lastName")),lowervalue),
-                        criteriaBuilder.like(criteriaBuilder.lower(employeeJoin.get("gender")),lowervalue),
-                        criteriaBuilder.like(criteriaBuilder.lower(employeeJoin.get("mobile")).as(String.class),lowervalue),
-                        criteriaBuilder.like(criteriaBuilder.lower(employeeJoin.get("designation")),lowervalue),
-                        criteriaBuilder.like(criteriaBuilder.lower(employeeJoin.get("department")),lowervalue),
-                        criteriaBuilder.like(criteriaBuilder.lower(employeeJoin.get("address")),lowervalue),
-                        criteriaBuilder.like(criteriaBuilder.lower(employeeJoin.get("email")),lowervalue),
-                        criteriaBuilder.like(criteriaBuilder.lower(employeeJoin.get("education")),lowervalue)
+                        criteriaBuilder.like(criteriaBuilder.lower(employeeJoin.get("lastName")), lowerValue),
+                        criteriaBuilder.like(criteriaBuilder.lower(employeeJoin.get("gender")), lowerValue),
+                        criteriaBuilder.like(criteriaBuilder.lower(employeeJoin.get("mobile")).as(String.class), lowerValue),
+                        criteriaBuilder.like(criteriaBuilder.lower(employeeJoin.get("designation")), lowerValue),
+                        criteriaBuilder.like(criteriaBuilder.lower(employeeJoin.join("department", JoinType.LEFT).get("name")), lowerValue),
+                        criteriaBuilder.like(criteriaBuilder.lower(employeeJoin.get("address")), lowerValue),
+                        criteriaBuilder.like(criteriaBuilder.lower(employeeJoin.get("email")), lowerValue),
+                        criteriaBuilder.like(criteriaBuilder.lower(employeeJoin.get("education")), lowerValue)
                         );
             }
                 return predicate;

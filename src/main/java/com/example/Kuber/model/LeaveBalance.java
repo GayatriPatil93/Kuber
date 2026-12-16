@@ -5,7 +5,7 @@ import jakarta.persistence.*;
 @Entity
 @Table(
         name = "leave_balance",
-        uniqueConstraints = @UniqueConstraint(columnNames = {"employees_id", "leaveTypes_id"})
+        uniqueConstraints = @UniqueConstraint(columnNames = {"employee_id", "leave_type_id"})
 )
 public class LeaveBalance {
     @Id
@@ -13,11 +13,11 @@ public class LeaveBalance {
     private Long id;
 
     @ManyToOne
-    @JoinColumn(name = "employee")
+    @JoinColumn(name = "employee_id", nullable = false)
     private Employees employees;
 
     @ManyToOne
-    @JoinColumn(name = "leaveTypes")
+    @JoinColumn(name = "leave_type_id", nullable = false)
     private LeaveTypes leaveTypes;
     private Long previousBalance;
     private Long currentBalance;

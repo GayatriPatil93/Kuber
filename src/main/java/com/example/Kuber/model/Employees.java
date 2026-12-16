@@ -1,6 +1,9 @@
 package com.example.Kuber.model;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.NotBlank;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -13,21 +16,30 @@ public class Employees {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @NotBlank(message = "First name is required")
     private String firstName;
     private String lastName;
     private String gender;
     private String mobile;
+    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
     private String password;
+    @Transient
+    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
     private String re_enterpassword;
     private String designation;
     @ManyToOne
     private Department department;
     private String address;
+    @Email(message = "A valid email address is required")
     private String email;
     private LocalDate dateOfBirth;
     private String education;
     private Double salary;
     private String image;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private Role role = Role.EMPLOYEE;
 
     @OneToMany(mappedBy = "employees", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<Attendance> attendanceList= new ArrayList<>();
@@ -182,5 +194,13 @@ public class Employees {
 
     public void setSalary(Double salary) {
         this.salary = salary;
+    }
+
+    public Role getRole() {
+        return role;
+    }
+
+    public void setRole(Role role) {
+        this.role = role == null ? Role.EMPLOYEE : role;
     }
 }

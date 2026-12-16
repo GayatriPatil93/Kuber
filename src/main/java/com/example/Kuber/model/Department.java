@@ -98,6 +98,6 @@ public class Department {
     }
 
     public void incrementEmp(){
-        this.totalEmployees++;
+        this.totalEmployees = (this.totalEmployees == null ? 0L : this.totalEmployees) + 1;
     }
 }

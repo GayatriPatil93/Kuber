@@ -9,10 +9,9 @@ import org.springframework.stereotype.Repository;
 
 
 @Repository
-public interface LeaveBalanceRepository extends JpaRepository<LeaveBalance, Long> , JpaSpecificationExecutor {
+public interface LeaveBalanceRepository extends JpaRepository<LeaveBalance, Long>, JpaSpecificationExecutor<LeaveBalance> {
 
     LeaveBalance findByEmployeesAndLeaveTypes(Employees employees, LeaveTypes leaveTypes);
 
     boolean existsByEmployeesAndLeaveTypes(Employees employees, LeaveTypes leaveTypes);
 }
-

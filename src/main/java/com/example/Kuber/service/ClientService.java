@@ -1,5 +1,6 @@
 package com.example.Kuber.service;
 
+import com.example.Kuber.exception.ClientNotFoundException;
 import com.example.Kuber.model.Client;
 import com.example.Kuber.repository.ClientRepository;
 import jakarta.persistence.criteria.Predicate;
@@ -37,7 +38,7 @@ public class ClientService {
         }
     }
 
-    public ResponseEntity<String> edit(Long id, Client updatedClient){
+    public ResponseEntity<String> edit(Long id, Client updatedClient) {
         return clientRepository.findById(id)
                 .map(client -> {
                     client.setName(updatedClient.getName());
@@ -51,10 +52,14 @@ public class ClientService {
 
                     clientRepository.save(client);
                     return ResponseEntity.ok("Client Details edited Successfully.");
-                }).orElse(ResponseEntity.notFound().build());
+                }).orElseThrow (()->new ClientNotFoundException("client Not Found"));
+
     }
 
     public ResponseEntity<String> delete(Long id){
+        if (!clientRepository.existsById(id)){
+            throw new ClientNotFoundException("Client does not exists.");
+        }
         return clientRepository.findById(id)
                 .map(client -> {
                     clientRepository.delete(client);

@@ -33,7 +33,6 @@ public class DepartmentController {
     ){
         return departmentService.getall(page,size);
     }
-
     //delete department
     @DeleteMapping("/delete/{id}")
     public ResponseEntity<String> delete(@PathVariable Long id){

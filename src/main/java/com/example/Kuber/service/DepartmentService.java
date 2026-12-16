@@ -1,5 +1,6 @@
 package com.example.Kuber.service;
 
+import com.example.Kuber.exception.DepartmentNotFoundException;
 import com.example.Kuber.model.Department;
 import com.example.Kuber.repository.DepartmentRepository;
 import org.springframework.data.domain.Page;
@@ -24,6 +25,9 @@ public class DepartmentService {
     }
 
         public ResponseEntity<String> editDepartment(Long id, Department updatedDepartment){
+        if (!departmentRepository.existsById(id)){
+            throw new DepartmentNotFoundException("Department does not exists for this ID.");
+        }
         return departmentRepository.findById(id)
                 .map(department -> {
                     department.setName(updatedDepartment.getName());
@@ -43,7 +47,7 @@ public class DepartmentService {
         return departmentRepository.findById(id)
                 .map(department -> {
                     departmentRepository.delete(department);
-                    return ResponseEntity.status(HttpStatus.NO_CONTENT).body("Department deleted..");
+                    return ResponseEntity.status(HttpStatus.OK).body("Department deleted..");
                 }).orElseGet(() -> ResponseEntity.status(HttpStatus.NOT_FOUND).body("Id not found."));
 
         }
